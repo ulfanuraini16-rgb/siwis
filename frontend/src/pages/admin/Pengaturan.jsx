@@ -82,7 +82,10 @@ function DataMahasiswa() {
   };
   const f = (k) => ({ value: form[k] ?? '', onChange: (e) => setForm({ ...form, [k]: e.target.value }) });
   const programStudiValue = (item) => `${item.jenjang} - ${item.nama}`;
-  const programStudiValues = new Set((programStudi || []).map(programStudiValue));
+  const programStudiOptions = (programStudi || []).filter((item) => item.fakultas === form?.fakultas);
+  const programStudiValues = new Set(programStudiOptions.map(programStudiValue));
+  const fakultasValues = [...new Set((programStudi || []).map((item) => item.fakultas).filter(Boolean))].sort();
+  const legacyFakultas = form?.fakultas && !fakultasValues.includes(form.fakultas) ? form.fakultas : '';
   const legacyProgramStudi = form?.program_studi && !programStudiValues.has(form.program_studi)
     ? form.program_studi
     : '';
@@ -106,16 +109,26 @@ function DataMahasiswa() {
           <div className="form-grid">
             <Field label="NIM"><input {...f('nim')} /></Field><Field label="Nama lengkap"><input {...f('nama')} /></Field>
             <Field label="Email (juga untuk login)"><input type="email" {...f('email')} /></Field><Field label="Nomor HP"><input {...f('no_hp')} /></Field>
-            <Field label="Fakultas"><input {...f('fakultas')} /></Field>
+            <Field label="Fakultas">
+              <select
+                value={form.fakultas ?? ''}
+                disabled={programStudiLoading || !!programStudiError}
+                onChange={(e) => setForm({ ...form, fakultas: e.target.value, program_studi: '' })}
+              >
+                <option value="">Pilih fakultas</option>
+                {legacyFakultas && <option value={legacyFakultas}>{legacyFakultas} (data saat ini)</option>}
+                {fakultasValues.map((fakultas) => <option key={fakultas} value={fakultas}>{fakultas}</option>)}
+              </select>
+            </Field>
             <Field label="Program studi">
               <select
                 value={form.program_studi ?? ''}
-                disabled={programStudiLoading || programStudiError}
+                disabled={programStudiLoading || !!programStudiError || !form.fakultas}
                 onChange={(e) => setForm({ ...form, program_studi: e.target.value })}
               >
                 <option value="">Pilih program studi</option>
                 {legacyProgramStudi && <option value={legacyProgramStudi}>{legacyProgramStudi} (data lama)</option>}
-                {(programStudi || []).map((item) => {
+                {programStudiOptions.map((item) => {
                   const value = programStudiValue(item);
                   return <option key={item.id} value={value}>{value}</option>;
                 })}

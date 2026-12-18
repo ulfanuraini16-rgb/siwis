@@ -5,6 +5,7 @@ namespace Tests\Feature;
 use App\Models\Mahasiswa;
 use App\Models\PendaftaranWisuda;
 use App\Models\PeriodeWisuda;
+use App\Models\ProgramStudi;
 use App\Models\User;
 use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Foundation\Testing\RefreshDatabase;
@@ -44,6 +45,11 @@ class DuplicateDataPreventionTest extends TestCase
             'role' => 'admin',
         ]);
         $student = $this->createStudent();
+        ProgramStudi::create([
+            'jenjang' => 'S1',
+            'nama' => 'Program baru',
+            'fakultas' => 'Fakultas baru',
+        ]);
 
         $nimResponse = $this->actingAs($admin)->postJson('/api/admin/mahasiswa', $this->studentPayload([
             'nim' => $student->mahasiswa->nim,
@@ -72,6 +78,11 @@ class DuplicateDataPreventionTest extends TestCase
             'password' => Hash::make('password123'),
             'role' => 'admin',
         ]);
+        ProgramStudi::create([
+            'jenjang' => 'S1',
+            'nama' => 'Program baru',
+            'fakultas' => 'Fakultas baru',
+        ]);
 
         $this->actingAs($admin)->postJson('/api/admin/mahasiswa', $this->studentPayload([
             'password' => 'password123!',
@@ -81,6 +92,103 @@ class DuplicateDataPreventionTest extends TestCase
         $this->actingAs($admin)->postJson('/api/admin/mahasiswa', $this->studentPayload())
             ->assertCreated();
         $this->assertDatabaseCount('mahasiswa', 1);
+    }
+
+    public function test_admin_cannot_assign_a_program_study_from_another_faculty(): void
+    {
+        $admin = User::create([
+            'email' => 'admin@example.test',
+            'nama' => 'Admin',
+            'password' => Hash::make('Password123!'),
+            'role' => 'admin',
+        ]);
+        ProgramStudi::create([
+            'jenjang' => 'S1',
+            'nama' => 'Sistem Informasi',
+            'fakultas' => 'Fakultas Sains dan Teknologi',
+        ]);
+
+        $this->actingAs($admin)->postJson('/api/admin/mahasiswa', $this->studentPayload([
+            'fakultas' => 'Fakultas Ekonomi',
+            'program_studi' => 'S1 - Sistem Informasi',
+        ]))->assertBadRequest()
+            ->assertJson(['message' => 'Program studi tidak terdaftar pada fakultas yang dipilih.']);
+        $this->assertDatabaseCount('mahasiswa', 0);
+    }
+
+    public function test_admin_faculty_options_include_catalog_faculties_without_registered_students(): void
+    {
+        $admin = User::create([
+            'email' => 'admin@example.test',
+            'nama' => 'Admin',
+            'password' => Hash::make('Password123!'),
+            'role' => 'admin',
+        ]);
+        $this->createStudent();
+        ProgramStudi::create([
+            'jenjang' => 'S1',
+            'nama' => 'Program Fakultas A',
+            'fakultas' => 'Fakultas A',
+        ]);
+        ProgramStudi::create([
+            'jenjang' => 'S1',
+            'nama' => 'Program Fakultas B',
+            'fakultas' => 'Fakultas B',
+        ]);
+
+        $response = $this->actingAs($admin)->getJson('/api/admin/opsi')->assertOk();
+        $fakultas = $response->json('fakultas');
+        $prodi = $response->json('prodi');
+
+        $this->assertContains('Fakultas A', $fakultas);
+        $this->assertContains('Fakultas B', $fakultas);
+        $this->assertContains('Fakultas lama', $fakultas);
+        $this->assertContains([
+            'fakultas' => 'Fakultas A',
+            'program_studi' => 'S1 - Program Fakultas A',
+        ], $prodi);
+        $this->assertContains([
+            'fakultas' => 'Fakultas B',
+            'program_studi' => 'S1 - Program Fakultas B',
+        ], $prodi);
+        $this->assertContains([
+            'fakultas' => 'Fakultas lama',
+            'program_studi' => 'Data lama',
+        ], $prodi);
+    }
+
+    public function test_admin_can_choose_to_include_draft_registrations_in_the_pendaftar_list(): void
+    {
+        $admin = User::create([
+            'email' => 'admin@example.test',
+            'nama' => 'Admin',
+            'password' => Hash::make('Password123!'),
+            'role' => 'admin',
+        ]);
+        $student = $this->createStudent();
+        $period = PeriodeWisuda::create([
+            'kode' => 'WIS2027',
+            'nama_periode' => 'Wisuda 2027',
+            'tanggal_wisuda' => '2027-06-01',
+            'lokasi' => 'Auditorium',
+            'biaya' => 100000,
+            'min_ipk' => 2,
+            'status' => 'Dibuka',
+        ]);
+        PendaftaranWisuda::create([
+            'mahasiswa_id' => $student->mahasiswa->id,
+            'periode_id' => $period->id,
+            'status' => 'Draft',
+        ]);
+
+        $this->actingAs($admin)->getJson('/api/admin/pendaftar')
+            ->assertOk()
+            ->assertJsonCount(0);
+
+        $this->actingAs($admin)->getJson('/api/admin/pendaftar?termasuk_draft=1')
+            ->assertOk()
+            ->assertJsonCount(1)
+            ->assertJsonPath('0.status', 'Draft');
     }
 
     public function test_student_account_email_update_stays_in_sync_with_student_data(): void
@@ -277,7 +385,7 @@ class DuplicateDataPreventionTest extends TestCase
             'email' => 'new@example.test',
             'no_hp' => '081234567890',
             'fakultas' => 'Fakultas baru',
-            'program_studi' => 'Program baru',
+            'program_studi' => 'S1 - Program baru',
             'ipk' => 3.5,
             'status_kelulusan' => 'Lulus',
             'password' => 'Password123!',

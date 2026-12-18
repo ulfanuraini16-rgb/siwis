@@ -5,6 +5,7 @@ import FilterBar from '../../components/FilterBar.jsx';
 import { PageHead } from '../../components/ui.jsx';
 
 const ITEM = [
+  ['semua', 'Semua data wisuda', 'Satu file Excel dengan sheet pendaftar, peserta, kehadiran, dan rekap.', 'semua-data-wisuda.xlsx'],
   ['peserta', 'Seluruh peserta wisuda', 'Daftar peserta resmi beserta nomor peserta, sesi, dan kursi.', 'peserta-wisuda.xlsx'],
   ['pendaftar', 'Data pendaftar', 'Semua pendaftar (selain draft) dengan kontak, judul, dan status.', 'data-pendaftar.xlsx'],
   ['disetujui', 'Peserta yang disetujui', 'Mahasiswa berstatus Disetujui dan Peserta Wisuda.', 'peserta-disetujui.xlsx'],

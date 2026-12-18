@@ -124,11 +124,80 @@ class ExportController extends Controller
         return $response;
     }
 
-    public function rekap(Request $request): StreamedResponse
+    private function kolomDefinisi(): array
     {
-        $q = $request->query();
-        $filter = SiwisHelper::buildWhere($q, ['exclude_draft' => true]);
+        return [
+            'no' => ['header' => 'No', 'key' => 'no', 'width' => 6],
+            'nim' => ['header' => 'NIM', 'key' => 'nim', 'width' => 14],
+            'nama' => ['header' => 'Nama', 'key' => 'nama', 'width' => 30],
+            'fakultas' => ['header' => 'Fakultas', 'key' => 'fakultas', 'width' => 26],
+            'program_studi' => ['header' => 'Program Studi', 'key' => 'program_studi', 'width' => 26],
+            'ipk' => ['header' => 'IPK', 'key' => 'ipk', 'width' => 8],
+            'status' => ['header' => 'Status', 'key' => 'status', 'width' => 20],
+            'nomor_peserta' => ['header' => 'No Peserta', 'key' => 'nomor_peserta', 'width' => 18],
+            'sesi' => ['header' => 'Sesi', 'key' => 'sesi', 'width' => 12],
+            'kehadiran' => ['header' => 'Kehadiran', 'key' => 'status_kehadiran', 'width' => 14],
+            'periode' => ['header' => 'Periode', 'key' => 'nama_periode', 'width' => 28],
+            'tgl_daftar' => ['header' => 'Tanggal Daftar', 'key' => 'tanggal_daftar', 'width' => 20],
+            'email' => ['header' => 'Email', 'key' => 'email', 'width' => 28],
+            'hp' => ['header' => 'No HP', 'key' => 'no_hp', 'width' => 16],
+            'judul' => ['header' => 'Judul Skripsi/TA', 'key' => 'judul_skripsi', 'width' => 50],
+            'kursi' => ['header' => 'No Kursi', 'key' => 'nomor_kursi', 'width' => 10],
+            'waktu_hadir' => ['header' => 'Waktu Hadir', 'key' => 'waktu_hadir', 'width' => 20],
+            'berkas' => ['header' => 'Berkas Valid', 'key' => 'berkas_ket', 'width' => 14],
+        ];
+    }
 
+    private function definisiExport(): array
+    {
+        return [
+            'peserta' => [
+                'judul' => 'Daftar Peserta Wisuda',
+                'file' => 'peserta-wisuda',
+                'ambil' => fn ($query) => SiwisHelper::queryPendaftar(array_merge($query, ['status_peserta' => 'Peserta'])),
+                'keys' => ['no', 'nomor_peserta', 'nim', 'nama', 'fakultas', 'program_studi', 'ipk', 'periode', 'sesi', 'kursi', 'kehadiran'],
+            ],
+            'pendaftar' => [
+                'judul' => 'Data Pendaftar Wisuda',
+                'file' => 'data-pendaftar',
+                'ambil' => fn ($query) => SiwisHelper::queryPendaftar($query, ['exclude_draft' => true]),
+                'keys' => ['no', 'nim', 'nama', 'email', 'hp', 'fakultas', 'program_studi', 'ipk', 'judul', 'periode', 'tgl_daftar', 'berkas', 'status'],
+            ],
+            'disetujui' => [
+                'judul' => 'Data Mahasiswa Disetujui',
+                'file' => 'peserta-disetujui',
+                'ambil' => function ($query) {
+                    $statuses = ['Disetujui', 'Peserta Wisuda'];
+                    if (!empty($query['status'])) {
+                        $statuses = array_values(array_intersect($statuses, [$query['status']]));
+                    }
+                    if (!$statuses) {
+                        return [];
+                    }
+
+                    $res = SiwisHelper::queryPendaftar(array_merge($query, ['status' => null]), ['exclude_draft' => true]);
+                    return array_values(array_filter($res, fn ($r) => in_array($r->status, $statuses, true)));
+                },
+                'keys' => ['no', 'nim', 'nama', 'fakultas', 'program_studi', 'ipk', 'periode', 'status', 'nomor_peserta', 'sesi'],
+            ],
+            'kehadiran' => [
+                'judul' => 'Daftar Kehadiran Wisuda',
+                'file' => 'daftar-kehadiran',
+                'ambil' => fn ($query) => SiwisHelper::queryPendaftar(array_merge($query, ['status_peserta' => 'Peserta'])),
+                'keys' => ['no', 'nomor_peserta', 'nim', 'nama', 'fakultas', 'program_studi', 'sesi', 'kehadiran', 'waktu_hadir'],
+            ],
+            'laporan' => [
+                'judul' => 'Laporan Wisudawan',
+                'file' => 'laporan-wisuda',
+                'ambil' => fn ($query) => SiwisHelper::queryPendaftar($query, ['exclude_draft' => true]),
+                'keys' => ['no', 'nim', 'nama', 'fakultas', 'program_studi', 'ipk', 'status', 'nomor_peserta', 'sesi', 'kehadiran'],
+            ],
+        ];
+    }
+
+    private function dataRekap(array $q): array
+    {
+        $filter = SiwisHelper::buildWhere($q, ['exclude_draft' => true]);
         $agg = "
             COUNT(*) AS pendaftar,
             SUM(p.status = 'Menunggu Verifikasi') AS menunggu,
@@ -138,7 +207,6 @@ class ExportController extends Controller
             SUM(ps.status_kehadiran = 'Hadir') AS hadir,
             SUM(ps.status_kehadiran = 'Tidak Hadir') AS tidak_hadir
         ";
-
         $from = "
             FROM pendaftaran_wisuda p
             JOIN mahasiswa m ON m.id = p.mahasiswa_id
@@ -147,10 +215,32 @@ class ExportController extends Controller
             {$filter['sql']}
         ";
 
-        $fak = DB::select("SELECT m.fakultas, {$agg} {$from} GROUP BY m.fakultas ORDER BY m.fakultas", $filter['params']);
-        $prodi = DB::select("SELECT m.fakultas, m.program_studi, {$agg} {$from} GROUP BY m.fakultas, m.program_studi ORDER BY m.fakultas, m.program_studi", $filter['params']);
+        return [
+            DB::select("SELECT m.fakultas, {$agg} {$from} GROUP BY m.fakultas ORDER BY m.fakultas", $filter['params']),
+            DB::select("SELECT m.fakultas, m.program_studi, {$agg} {$from} GROUP BY m.fakultas, m.program_studi ORDER BY m.fakultas, m.program_studi", $filter['params']),
+        ];
+    }
 
-        $angkaKolom = [
+    private function kolomRekapFakultas(array $angkaKolom): array
+    {
+        return array_merge([
+            ['header' => 'No', 'key' => 'no', 'width' => 6],
+            ['header' => 'Fakultas', 'key' => 'fakultas', 'width' => 30],
+        ], $angkaKolom);
+    }
+
+    private function kolomRekapProdi(array $angkaKolom): array
+    {
+        return array_merge([
+            ['header' => 'No', 'key' => 'no', 'width' => 6],
+            ['header' => 'Fakultas', 'key' => 'fakultas', 'width' => 30],
+            ['header' => 'Program Studi', 'key' => 'program_studi', 'width' => 30],
+        ], $angkaKolom);
+    }
+
+    private function kolomAngkaRekap(): array
+    {
+        return [
             ['header' => 'Pendaftar', 'key' => 'pendaftar', 'width' => 12],
             ['header' => 'Menunggu Verifikasi', 'key' => 'menunggu', 'width' => 14],
             ['header' => 'Revisi', 'key' => 'revisi', 'width' => 10],
@@ -159,6 +249,13 @@ class ExportController extends Controller
             ['header' => 'Hadir', 'key' => 'hadir', 'width' => 10],
             ['header' => 'Tidak Hadir', 'key' => 'tidak_hadir', 'width' => 12],
         ];
+    }
+
+    public function rekap(Request $request): StreamedResponse
+    {
+        $q = $request->query();
+        [$fak, $prodi] = $this->dataRekap($q);
+        $angkaKolom = $this->kolomAngkaRekap();
 
         $ket = $this->deskripsiFilter($q);
 
@@ -168,20 +265,13 @@ class ExportController extends Controller
         // Sheet 1: Rekap Fakultas
         $s1 = $spreadsheet->getActiveSheet();
         $s1->setTitle('Rekap Fakultas');
-        $kolomFak = array_merge([
-            ['header' => 'No', 'key' => 'no', 'width' => 6],
-            ['header' => 'Fakultas', 'key' => 'fakultas', 'width' => 30],
-        ], $angkaKolom);
+        $kolomFak = $this->kolomRekapFakultas($angkaKolom);
         $this->formatSheet($s1, 'Rekap Wisudawan per Fakultas', $ket, $kolomFak, $fak);
 
         // Sheet 2: Rekap Prodi
         $s2 = $spreadsheet->createSheet();
         $s2->setTitle('Rekap Prodi');
-        $kolomProdi = array_merge([
-            ['header' => 'No', 'key' => 'no', 'width' => 6],
-            ['header' => 'Fakultas', 'key' => 'fakultas', 'width' => 30],
-            ['header' => 'Program Studi', 'key' => 'program_studi', 'width' => 30],
-        ], $angkaKolom);
+        $kolomProdi = $this->kolomRekapProdi($angkaKolom);
         $this->formatSheet($s2, 'Rekap Wisudawan per Program Studi', $ket, $kolomProdi, $prodi);
 
         SiwisHelper::logActivity($request->user()->id, 'Admin mengekspor rekap fakultas/prodi ke Excel');
@@ -210,63 +300,12 @@ class ExportController extends Controller
     public function exportTipe(Request $request, string $tipe): StreamedResponse|JsonResponse
     {
         $q = $request->query();
+        if ($tipe === 'semua') {
+            return $this->exportSemua($request);
+        }
 
-        $kolomDef = [
-            'no' => ['header' => 'No', 'key' => 'no', 'width' => 6],
-            'nim' => ['header' => 'NIM', 'key' => 'nim', 'width' => 14],
-            'nama' => ['header' => 'Nama', 'key' => 'nama', 'width' => 30],
-            'fakultas' => ['header' => 'Fakultas', 'key' => 'fakultas', 'width' => 26],
-            'program_studi' => ['header' => 'Program Studi', 'key' => 'program_studi', 'width' => 26],
-            'ipk' => ['header' => 'IPK', 'key' => 'ipk', 'width' => 8],
-            'status' => ['header' => 'Status', 'key' => 'status', 'width' => 20],
-            'nomor_peserta' => ['header' => 'No Peserta', 'key' => 'nomor_peserta', 'width' => 18],
-            'sesi' => ['header' => 'Sesi', 'key' => 'sesi', 'width' => 12],
-            'kehadiran' => ['header' => 'Kehadiran', 'key' => 'status_kehadiran', 'width' => 14],
-            'periode' => ['header' => 'Periode', 'key' => 'nama_periode', 'width' => 28],
-            'tgl_daftar' => ['header' => 'Tanggal Daftar', 'key' => 'tanggal_daftar', 'width' => 20],
-            'email' => ['header' => 'Email', 'key' => 'email', 'width' => 28],
-            'hp' => ['header' => 'No HP', 'key' => 'no_hp', 'width' => 16],
-            'judul' => ['header' => 'Judul Skripsi/TA', 'key' => 'judul_skripsi', 'width' => 50],
-            'kursi' => ['header' => 'No Kursi', 'key' => 'nomor_kursi', 'width' => 10],
-            'waktu_hadir' => ['header' => 'Waktu Hadir', 'key' => 'waktu_hadir', 'width' => 20],
-            'berkas' => ['header' => 'Berkas Valid', 'key' => 'berkas_ket', 'width' => 14],
-        ];
-
-        $definisi = [
-            'peserta' => [
-                'judul' => 'Daftar Peserta Wisuda',
-                'file' => 'peserta-wisuda',
-                'ambil' => fn ($query) => SiwisHelper::queryPendaftar(array_merge($query, ['status_peserta' => 'Peserta'])),
-                'keys' => ['no', 'nomor_peserta', 'nim', 'nama', 'fakultas', 'program_studi', 'ipk', 'periode', 'sesi', 'kursi', 'kehadiran'],
-            ],
-            'pendaftar' => [
-                'judul' => 'Data Pendaftar Wisuda',
-                'file' => 'data-pendaftar',
-                'ambil' => fn ($query) => SiwisHelper::queryPendaftar($query, ['exclude_draft' => true]),
-                'keys' => ['no', 'nim', 'nama', 'email', 'hp', 'fakultas', 'program_studi', 'ipk', 'judul', 'periode', 'tgl_daftar', 'berkas', 'status'],
-            ],
-            'disetujui' => [
-                'judul' => 'Data Mahasiswa Disetujui',
-                'file' => 'peserta-disetujui',
-                'ambil' => function ($query) {
-                    $res = SiwisHelper::queryPendaftar(array_merge($query, ['status' => null]), ['exclude_draft' => true]);
-                    return array_values(array_filter($res, fn ($r) => in_array($r->status, ['Disetujui', 'Peserta Wisuda'])));
-                },
-                'keys' => ['no', 'nim', 'nama', 'fakultas', 'program_studi', 'ipk', 'periode', 'status', 'nomor_peserta', 'sesi'],
-            ],
-            'kehadiran' => [
-                'judul' => 'Daftar Kehadiran Wisuda',
-                'file' => 'daftar-kehadiran',
-                'ambil' => fn ($query) => SiwisHelper::queryPendaftar(array_merge($query, ['status_peserta' => 'Peserta'])),
-                'keys' => ['no', 'nomor_peserta', 'nim', 'nama', 'fakultas', 'program_studi', 'sesi', 'kehadiran', 'waktu_hadir'],
-            ],
-            'laporan' => [
-                'judul' => 'Laporan Wisudawan',
-                'file' => 'laporan-wisuda',
-                'ambil' => fn ($query) => SiwisHelper::queryPendaftar($query, ['exclude_draft' => true]),
-                'keys' => ['no', 'nim', 'nama', 'fakultas', 'program_studi', 'ipk', 'status', 'nomor_peserta', 'sesi', 'kehadiran'],
-            ],
-        ];
+        $kolomDef = $this->kolomDefinisi();
+        $definisi = $this->definisiExport();
 
         if (!isset($definisi[$tipe])) {
             return response()->json(['message' => 'Jenis export tidak dikenal.'], 404);
@@ -298,5 +337,60 @@ class ExportController extends Controller
         SiwisHelper::logActivity($request->user()->id, "Admin mengekspor {$def['judul']} ke Excel (" . count($rows) . " baris)");
 
         return $this->responseExcel($spreadsheet, $def['file']);
+    }
+
+    private function exportSemua(Request $request): StreamedResponse
+    {
+        $q = $request->query();
+        $ket = $this->deskripsiFilter($q);
+        $kolomDef = $this->kolomDefinisi();
+        $definisi = $this->definisiExport();
+        $spreadsheet = new Spreadsheet();
+        $spreadsheet->getProperties()->setCreator('SIWIS')->setTitle('Semua Data Wisuda');
+
+        $sheetSpecs = [
+            ['peserta', 'Peserta Wisuda'],
+            ['pendaftar', 'Data Pendaftar'],
+            ['disetujui', 'Disetujui'],
+            ['kehadiran', 'Kehadiran'],
+        ];
+        foreach ($sheetSpecs as $index => [$key, $sheetName]) {
+            $def = $definisi[$key];
+            $rows = ($def['ambil'])($q);
+            foreach ($rows as $row) {
+                $row->berkas_ket = "{$row->berkas_valid}/{$row->berkas_wajib}";
+            }
+            $kolom = array_map(fn ($columnKey) => $kolomDef[$columnKey], $def['keys']);
+            $sheet = $index === 0 ? $spreadsheet->getActiveSheet() : $spreadsheet->createSheet();
+            $sheet->setTitle($sheetName);
+            $this->formatSheet($sheet, $def['judul'], $ket, $kolom, $rows);
+        }
+
+        [$fak, $prodi] = $this->dataRekap($q);
+        $angkaKolom = $this->kolomAngkaRekap();
+
+        $sheetFakultas = $spreadsheet->createSheet();
+        $sheetFakultas->setTitle('Rekap Fakultas');
+        $this->formatSheet(
+            $sheetFakultas,
+            'Rekap Wisudawan per Fakultas',
+            $ket,
+            $this->kolomRekapFakultas($angkaKolom),
+            $fak
+        );
+
+        $sheetProdi = $spreadsheet->createSheet();
+        $sheetProdi->setTitle('Rekap Prodi');
+        $this->formatSheet(
+            $sheetProdi,
+            'Rekap Wisudawan per Program Studi',
+            $ket,
+            $this->kolomRekapProdi($angkaKolom),
+            $prodi
+        );
+
+        SiwisHelper::logActivity($request->user()->id, 'Admin mengekspor semua data wisuda ke satu workbook Excel.');
+
+        return $this->responseExcel($spreadsheet, 'semua-data-wisuda');
     }
 }

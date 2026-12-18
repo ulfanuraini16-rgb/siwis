@@ -10,6 +10,7 @@ use App\Models\Notifikasi;
 use App\Models\PendaftaranWisuda;
 use App\Models\PeriodeWisuda;
 use App\Models\PesertaWisuda;
+use App\Models\ProgramStudi;
 use App\Models\User;
 use App\Services\MahasiswaIdentityValidator;
 use App\Services\PasswordPolicy;
@@ -112,12 +113,42 @@ class AdminController extends Controller
             ->orderBy('tanggal_wisuda', 'desc')
             ->get();
 
-        $fakultas = Mahasiswa::distinct()->orderBy('fakultas')->pluck('fakultas');
-
-        $prodi = Mahasiswa::select('fakultas', 'program_studi')
+        $fakultas = ProgramStudi::whereNotNull('fakultas')
+            ->where('fakultas', '<>', '')
             ->distinct()
-            ->orderBy('program_studi')
-            ->get();
+            ->pluck('fakultas')
+            ->merge(Mahasiswa::whereNotNull('fakultas')->distinct()->pluck('fakultas'))
+            ->filter()
+            ->unique()
+            ->sort()
+            ->values();
+
+        $prodiKatalog = ProgramStudi::query()
+            ->whereNotNull('fakultas')
+            ->where('fakultas', '<>', '')
+            ->whereNotNull('jenjang')
+            ->where('jenjang', '<>', '')
+            ->whereNotNull('nama')
+            ->where('nama', '<>', '')
+            ->get(['fakultas', 'jenjang', 'nama'])
+            ->map(fn ($program) => [
+                'fakultas' => $program->fakultas,
+                'program_studi' => "{$program->jenjang} - {$program->nama}",
+            ]);
+        $prodiMahasiswa = Mahasiswa::query()
+            ->select('fakultas', 'program_studi')
+            ->distinct()
+            ->get()
+            ->map(fn ($mahasiswa) => [
+                'fakultas' => $mahasiswa->fakultas,
+                'program_studi' => $mahasiswa->program_studi,
+            ]);
+        $prodi = $prodiKatalog
+            ->merge($prodiMahasiswa)
+            ->filter(fn ($item) => $item['fakultas'] && $item['program_studi'])
+            ->unique(fn ($item) => "{$item['fakultas']}\0{$item['program_studi']}")
+            ->sortBy(fn ($item) => "{$item['fakultas']}\0{$item['program_studi']}")
+            ->values();
 
         $sesi = PesertaWisuda::whereNotNull('sesi')
             ->distinct()
@@ -828,7 +859,7 @@ class AdminController extends Controller
         return response()->json($rows);
     }
 
-    private function validateMhs(Request $request, bool $baru): ?string
+    private function validateMhs(Request $request, bool $baru, ?Mahasiswa $mahasiswa = null): ?string
     {
         $nim = trim((string) $request->input('nim', ''));
         if (!preg_match('/^[0-9]{6,20}$/', $nim)) {
@@ -840,8 +871,24 @@ class AdminController extends Controller
         if (!filter_var($request->input('email'), FILTER_VALIDATE_EMAIL)) {
             return 'Email tidak valid.';
         }
-        if (!trim((string) $request->input('fakultas', '')) || !trim((string) $request->input('program_studi', ''))) {
+        $fakultas = trim((string) $request->input('fakultas', ''));
+        $programStudi = trim((string) $request->input('program_studi', ''));
+        if ($fakultas === '' || $programStudi === '') {
             return 'Fakultas dan program studi wajib diisi.';
+        }
+        $akademikTidakBerubah = $mahasiswa
+            && $fakultas === $mahasiswa->fakultas
+            && $programStudi === $mahasiswa->program_studi;
+        if (!$akademikTidakBerubah) {
+            if (!preg_match('/^(D3|S1|Profesi|S2|S3) - (.+)$/u', $programStudi, $matches)) {
+                return 'Format program studi tidak valid. Pilih dari daftar yang tersedia.';
+            }
+            if (!ProgramStudi::where('jenjang', $matches[1])
+                ->where('nama', $matches[2])
+                ->where('fakultas', $fakultas)
+                ->exists()) {
+                return 'Program studi tidak terdaftar pada fakultas yang dipilih.';
+            }
         }
         $ipk = $request->input('ipk');
         if (!is_numeric($ipk) || $ipk < 0 || $ipk > 4) {
@@ -910,13 +957,13 @@ class AdminController extends Controller
 
     public function updateMahasiswa(Request $request, int $id): JsonResponse
     {
-        $err = $this->validateMhs($request, false);
-        if ($err) return response()->json(['message' => $err], 400);
-
         $mhs = Mahasiswa::find($id);
         if (!$mhs) {
             return response()->json(['message' => 'Mahasiswa tidak ditemukan.'], 404);
         }
+
+        $err = $this->validateMhs($request, false, $mhs);
+        if ($err) return response()->json(['message' => $err], 400);
 
         $nim = trim((string) $request->input('nim'));
         $email = trim((string) $request->input('email'));

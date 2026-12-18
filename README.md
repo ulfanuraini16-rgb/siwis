@@ -117,7 +117,8 @@ kartu/QR, kehadiran, laporan, seluruh export Excel/PDF). Jalankan `npm run seed`
 ## Export Excel
 
 Menu **Export** dan **Laporan** (mengikuti filter periode/fakultas/prodi/status): seluruh peserta, data pendaftar, peserta disetujui,
-daftar kehadiran, rekap fakultas/prodi (2 sheet), serta laporan (Excel dan PDF). Library: ExcelJS.
+daftar kehadiran, rekap fakultas/prodi, serta laporan (Excel dan PDF). Tombol **Semua data wisuda** menggabungkan empat daftar
+dan dua rekap menjadi satu workbook dengan enam sheet; export per kategori tetap tersedia. Backend Node memakai ExcelJS dan Laravel memakai PhpSpreadsheet.
 
 ## Mode produksi sederhana (opsional)
 

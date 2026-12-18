@@ -93,7 +93,12 @@ const DEFINISI = {
   // 3. Peserta yang disetujui (Disetujui + Peserta Wisuda)
   disetujui: {
     judul: 'Data Mahasiswa Disetujui', file: 'peserta-disetujui',
-    ambil: async (q) => (await queryPendaftar({ ...q, status: undefined }, { exclude_draft: true })).filter((r) => ['Disetujui', 'Peserta Wisuda'].includes(r.status)),
+    ambil: async (q) => {
+      const statuses = ['Disetujui', 'Peserta Wisuda'].filter((status) => !q.status || q.status === status);
+      if (!statuses.length) return [];
+      return (await queryPendaftar({ ...q, status: undefined }, { exclude_draft: true }))
+        .filter((r) => statuses.includes(r.status));
+    },
     kolom: ['no', 'nim', 'nama', 'fakultas', 'program_studi', 'ipk', 'periode', 'status', 'nomor_peserta', 'sesi'],
   },
   // 4. Daftar kehadiran
@@ -117,9 +122,8 @@ async function tulis(res, wb, nama) {
   res.end();
 }
 
-// GET /api/export/rekap  -> rekap per fakultas & prodi (2 sheet)
-router.get('/rekap', wrap(async (req, res) => {
-  const { sql, params } = buildWhere(req.query, { exclude_draft: true });
+async function dataRekap(q) {
+  const { sql, params } = buildWhere(q, { exclude_draft: true });
   const agg = `COUNT(*) AS pendaftar,
     SUM(p.status = 'Menunggu Verifikasi') AS menunggu, SUM(p.status = 'Revisi') AS revisi,
     SUM(p.status IN ('Disetujui','Peserta Wisuda')) AS disetujui, SUM(ps.id IS NOT NULL) AS peserta,
@@ -128,13 +132,23 @@ router.get('/rekap', wrap(async (req, res) => {
     JOIN periode_wisuda pr ON pr.id = p.periode_id LEFT JOIN peserta_wisuda ps ON ps.pendaftaran_id = p.id ${sql}`;
   const [fak] = await db.query(`SELECT m.fakultas, ${agg} ${from} GROUP BY m.fakultas ORDER BY m.fakultas`, params);
   const [prodi] = await db.query(`SELECT m.fakultas, m.program_studi, ${agg} ${from} GROUP BY m.fakultas, m.program_studi ORDER BY m.fakultas, m.program_studi`, params);
-  const num = (rows) => rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'string' || v === null ? v : Number(v)])));
-  const angka = [
+  return [fak, prodi];
+}
+
+function kolomAngkaRekap() {
+  return [
     { header: 'Pendaftar', key: 'pendaftar', width: 12 }, { header: 'Menunggu Verifikasi', key: 'menunggu', width: 14 },
     { header: 'Revisi', key: 'revisi', width: 10 }, { header: 'Disetujui', key: 'disetujui', width: 12 },
     { header: 'Peserta Wisuda', key: 'peserta', width: 14 }, { header: 'Hadir', key: 'hadir', width: 10 },
     { header: 'Tidak Hadir', key: 'tidak_hadir', width: 12 },
   ];
+}
+
+// GET /api/export/rekap  -> rekap per fakultas & prodi (2 sheet)
+router.get('/rekap', wrap(async (req, res) => {
+  const [fak, prodi] = await dataRekap(req.query);
+  const num = (rows) => rows.map((r) => Object.fromEntries(Object.entries(r).map(([k, v]) => [k, typeof v === 'string' || v === null ? v : Number(v)])));
+  const angka = kolomAngkaRekap();
   const ket = await deskripsiFilter(req.query);
   const wb = new ExcelJS.Workbook();
   wb.creator = 'SIWIS';
@@ -145,6 +159,40 @@ router.get('/rekap', wrap(async (req, res) => {
   void s1;
   await logActivity(req.user.id, 'Admin mengekspor rekap fakultas/prodi ke Excel');
   await tulis(res, wb, 'rekap-fakultas-prodi');
+}));
+
+// GET /api/export/semua -> semua jenis export dalam satu workbook
+router.get('/semua', wrap(async (req, res) => {
+  const ket = await deskripsiFilter(req.query);
+  const wb = new ExcelJS.Workbook();
+  wb.creator = 'SIWIS';
+  wb.subject = 'Semua data wisuda';
+
+  const sheetSpecs = [
+    ['peserta', 'Peserta Wisuda'],
+    ['pendaftar', 'Data Pendaftar'],
+    ['disetujui', 'Disetujui'],
+    ['kehadiran', 'Kehadiran'],
+  ];
+  for (const [key, sheetName] of sheetSpecs) {
+    const def = DEFINISI[key];
+    const rows = (await def.ambil(req.query))
+      .map((row) => ({ ...row, berkas_ket: `${row.berkas_valid}/${row.berkas_wajib}` }));
+    buatSheet(wb, sheetName, def.judul, ket, def.kolom.map((column) => KOLOM[column]), rows);
+  }
+
+  const [fak, prodi] = await dataRekap(req.query);
+  const num = (rows) => rows.map((row) => Object.fromEntries(
+    Object.entries(row).map(([key, value]) => [key, typeof value === 'string' || value === null ? value : Number(value)])
+  ));
+  const angka = kolomAngkaRekap();
+  buatSheet(wb, 'Rekap Fakultas', 'Rekap Wisudawan per Fakultas', ket,
+    [KOLOM.no, { header: 'Fakultas', key: 'fakultas', width: 30 }, ...angka], num(fak));
+  buatSheet(wb, 'Rekap Prodi', 'Rekap Wisudawan per Program Studi', ket,
+    [KOLOM.no, { header: 'Fakultas', key: 'fakultas', width: 30 }, { header: 'Program Studi', key: 'program_studi', width: 30 }, ...angka], num(prodi));
+
+  await logActivity(req.user.id, 'Admin mengekspor semua data wisuda ke satu workbook Excel.');
+  await tulis(res, wb, 'semua-data-wisuda');
 }));
 
 // GET /api/export/laporan-pdf  -> laporan PDF
