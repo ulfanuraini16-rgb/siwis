@@ -29,11 +29,26 @@ router.get('/dashboard', wrap(async (req, res) => {
             SUM(ps.status_kehadiran = 'Tidak Hadir') AS tidak_hadir
      FROM pendaftaran_wisuda p LEFT JOIN peserta_wisuda ps ON ps.pendaftaran_id = p.id ${pf}`, pp);
   const [perFakultas] = await db.query(
-    `SELECT m.fakultas AS label, COUNT(*) AS jumlah FROM pendaftaran_wisuda p JOIN mahasiswa m ON m.id = p.mahasiswa_id
-     ${pf ? pf + " AND p.status <> 'Draft'" : "WHERE p.status <> 'Draft'"} GROUP BY m.fakultas ORDER BY jumlah DESC`, pp);
-  const [perProdi] = await db.query(
-    `SELECT m.program_studi AS label, COUNT(*) AS jumlah FROM pendaftaran_wisuda p JOIN mahasiswa m ON m.id = p.mahasiswa_id
-     ${pf ? pf + " AND p.status <> 'Draft'" : "WHERE p.status <> 'Draft'"} GROUP BY m.program_studi ORDER BY jumlah DESC LIMIT 8`, pp);
+    `SELECT MAX(COALESCE(NULLIF(TRIM(m.fakultas), ''), 'Belum diisi')) AS label, COUNT(*) AS jumlah
+     FROM pendaftaran_wisuda p JOIN mahasiswa m ON m.id = p.mahasiswa_id
+     ${pf ? pf + " AND p.status <> 'Draft'" : "WHERE p.status <> 'Draft'"}
+     GROUP BY LOWER(COALESCE(NULLIF(TRIM(m.fakultas), ''), 'Belum diisi'))
+     ORDER BY jumlah DESC, label ASC`, pp);
+  const [perProdiRows] = await db.query(
+    `SELECT
+       MAX(COALESCE(NULLIF(TRIM(m.program_studi), ''), 'Belum diisi')) AS program_studi,
+       MAX(COALESCE(NULLIF(TRIM(m.fakultas), ''), 'Belum diisi')) AS fakultas,
+       COUNT(*) AS jumlah
+     FROM pendaftaran_wisuda p JOIN mahasiswa m ON m.id = p.mahasiswa_id
+     ${pf ? pf + " AND p.status <> 'Draft'" : "WHERE p.status <> 'Draft'"}
+     GROUP BY
+       LOWER(COALESCE(NULLIF(TRIM(m.fakultas), ''), 'Belum diisi')),
+       LOWER(COALESCE(NULLIF(TRIM(m.program_studi), ''), 'Belum diisi'))
+     ORDER BY jumlah DESC, fakultas ASC, program_studi ASC`, pp);
+  const perProdi = perProdiRows.map((row) => ({
+    label: `${row.program_studi} (${row.fakultas})`,
+    jumlah: Number(row.jumlah),
+  }));
   const [perStatus] = await db.query(
     `SELECT p.status AS label, COUNT(*) AS jumlah FROM pendaftaran_wisuda p ${pf} GROUP BY p.status`, pp);
   const [perPeriode] = await db.query(

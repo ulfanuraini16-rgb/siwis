@@ -45,8 +45,8 @@ a:hover { text-decoration: underline; }
 .brand { padding: 20px 20px 16px; border-bottom: 1px solid rgba(255,255,255,.08); }
 .brand-mark { display: flex; align-items: center; gap: 10px; }
 .brand-logo {
-  width: 36px; height: 36px; border-radius: 50%; border: 2px solid var(--gold); color: var(--gold);
-  display: grid; place-items: center; font-weight: 800; font-size: 1.05rem;
+  width: 44px; height: 44px; border-radius: 50%; background: #fff; padding: 2px;
+  object-fit: contain; flex: none;
 }
 .brand-name { font-weight: 800; color: #fff; font-size: 1.1rem; letter-spacing: .02em; }
 .brand-sub { font-size: .72rem; color: #9db3c8; margin-top: 8px; line-height: 1.3; }
@@ -91,6 +91,8 @@ a:hover { text-decoration: underline; }
 .grid { display: grid; gap: 16px; }
 .grid.stats { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .grid.two { grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); }
+.grid.dashboard-charts { grid-template-columns: repeat(2, minmax(0, 1fr)); align-items: stretch; }
+.grid.dashboard-charts > .card { min-width: 0; margin-top: 0; }
 .grid.three { grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); }
 .stat { padding: 16px 18px; border-left: 4px solid var(--line); }
 .stat .label { color: var(--muted); font-size: .8rem; }
@@ -189,11 +191,27 @@ td.nowrap { white-space: nowrap; }
 
 /* bar chart sederhana */
 .bars { display: flex; flex-direction: column; gap: 9px; }
+.bars.scrollable { max-height: 320px; overflow-y: auto; padding-right: 4px; }
 .bar-row { display: grid; grid-template-columns: minmax(90px, 40%) 1fr 34px; gap: 10px; align-items: center; font-size: .85rem; }
+.bar-row > span:first-child { overflow-wrap: anywhere; }
 .bar-row .track { background: var(--neutral-bg); border-radius: 6px; height: 14px; overflow: hidden; }
 .bar-row .fill { height: 100%; background: var(--ink); border-radius: 6px; }
 .bar-row .fill.gold { background: var(--gold); }
 .bar-row .num { font-weight: 700; text-align: right; }
+
+.column-chart-scroll { width: 100%; overflow-x: auto; }
+.column-chart { display: flex; gap: 8px; width: max-content; }
+.column-axis { display: flex; flex: 0 0 32px; height: 220px; flex-direction: column; justify-content: space-between; padding: 0 0 52px; color: var(--muted); font-size: .72rem; text-align: right; }
+.column-plot { position: relative; flex: 1; height: 220px; }
+.column-grid { position: absolute; inset: 0 0 52px; pointer-events: none; }
+.column-grid span { position: absolute; left: 0; right: 0; border-top: 1px solid var(--line); }
+.column-items { position: relative; display: flex; gap: 12px; height: 220px; }
+.column-item { flex: 1 0 128px; display: flex; flex-direction: column; min-width: 0; }
+.column-bar-area { position: relative; height: 168px; flex: none; }
+.column-fill { position: absolute; bottom: 0; left: 50%; width: 42px; max-width: 70%; transform: translateX(-50%); background: var(--ink); border-radius: 5px 5px 0 0; transition: height .25s ease; }
+.column-fill.gold { background: var(--gold); }
+.column-value { position: absolute; left: 50%; transform: translateX(-50%); color: var(--ink); font-size: .78rem; font-weight: 700; }
+.column-label { display: -webkit-box; height: 52px; overflow: hidden; color: var(--muted); font-size: .72rem; line-height: 1.25; text-align: center; overflow-wrap: anywhere; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
 
 .activity { list-style: none; margin: 0; padding: 0; }
 .activity li { padding: 8px 0; border-bottom: 1px solid var(--line); font-size: .88rem; }
@@ -203,7 +221,7 @@ td.nowrap { white-space: nowrap; }
 /* kartu peserta */
 .id-card { width: 100%; max-width: 440px; border-radius: 16px; overflow: hidden; border: 1px solid var(--line); background: #fff; box-shadow: 0 10px 30px rgba(20,48,74,.12); }
 .id-head { background: var(--ink); color: #fff; padding: 18px 20px; display: flex; gap: 14px; align-items: center; }
-.id-head .brand-logo { width: 46px; height: 46px; font-size: 1.3rem; flex: none; }
+.id-head .brand-logo { width: 52px; height: 52px; }
 .id-head small { color: #b9cadb; display: block; }
 .id-body { padding: 18px 20px; display: grid; grid-template-columns: 1fr 140px; gap: 16px; }
 .id-body dl { margin: 0; display: grid; gap: 8px; }
@@ -219,7 +237,7 @@ td.nowrap { white-space: nowrap; }
 .login-art::before { width: 500px; height: 500px; right: -240px; top: -220px; border: 1px solid rgba(255,255,255,.1); box-shadow: 0 0 0 48px rgba(255,255,255,.025), 0 0 0 96px rgba(255,255,255,.02); }
 .login-art::after { width: 460px; height: 460px; right: -160px; bottom: -290px; border: 1px solid rgba(200,150,62,.3); box-shadow: 0 0 0 44px rgba(200,150,62,.045), 0 0 0 88px rgba(200,150,62,.025); }
 .login-brand { display: flex; align-items: center; gap: 14px; position: relative; z-index: 1; }
-.login-brand-logo { width: 58px; height: 58px; object-fit: contain; background: #fff; border-radius: 16px; padding: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.14); }
+.login-brand-logo { width: 58px; height: 58px; object-fit: contain; background: #fff; border-radius: 50%; padding: 4px; box-shadow: 0 8px 24px rgba(0,0,0,.14); }
 .login-brand-name { display: block; max-width: 300px; color: #fff; font-size: .96rem; font-weight: 750; line-height: 1.35; }
 .login-brand-caption { display: block; margin-top: 5px; color: #a8bfd2; font-size: .63rem; font-weight: 700; letter-spacing: .16em; }
 .login-intro { max-width: 570px; padding: 64px 0 56px; position: relative; z-index: 1; }
@@ -234,7 +252,7 @@ td.nowrap { white-space: nowrap; }
 .login-form { display: grid; place-items: center; padding: clamp(28px, 5vw, 72px); background: linear-gradient(145deg, #fff 50%, #f8fafc); }
 .login-box { width: 100%; max-width: 430px; }
 .login-form-mark { display: flex; align-items: center; gap: 9px; margin-bottom: 46px; color: #607386; font-size: .76rem; font-weight: 700; }
-.login-form-mark img { width: 32px; height: 32px; object-fit: contain; border-radius: 9px; }
+.login-form-mark img { width: 32px; height: 32px; object-fit: contain; border-radius: 50%; }
 .login-form-mark i { color: var(--gold); font-style: normal; padding: 0 3px; }
 .login-form-eyebrow { color: #9a6d22; letter-spacing: .1em; }
 .login-box h1 { margin-top: 9px; font-size: clamp(1.8rem, 3vw, 2.15rem); letter-spacing: -.035em; }
@@ -283,6 +301,9 @@ video.cam { width: 100%; max-width: 360px; border-radius: 8px; background: #000;
   .kv { grid-template-columns: 1fr; gap: 0; } .kv dd { margin-bottom: 8px; }
   .id-body { grid-template-columns: 1fr; } .id-qr { text-align: center; }
   .userchip .uname { display: none; }
+}
+@media (max-width: 700px) {
+  .grid.dashboard-charts { grid-template-columns: 1fr; }
 }
 @media (prefers-reduced-motion: reduce) { * { animation: none !important; transition: none !important; } }
 @media print {

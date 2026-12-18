@@ -3,6 +3,7 @@ import { downloadFile, fmtTanggal } from '../../api.js';
 import { useAuth } from '../../AuthContext.jsx';
 import { useToast } from '../../Toast.jsx';
 import { Badge, ErrorBox, Loading, PageHead, useFetch } from '../../components/ui.jsx';
+import logoKampus from '../../../../backend-laravel/public/logo-kampus.png';
 
 export default function Kartu() {
   const toast = useToast();
@@ -21,7 +22,7 @@ export default function Kartu() {
       </PageHead>
       <div className="id-card">
         <div className="id-head">
-          <div className="brand-logo">S</div>
+          <img className="brand-logo" src={logoKampus} alt="Logo UIN Imam Bonjol Padang" />
           <div><strong>{kampus}</strong><small>Kartu Peserta Wisuda · {p.nama_periode}</small></div>
         </div>
         <div className="id-body">

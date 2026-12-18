@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { fmtWaktu } from '../../api.js';
-import { Badge, BarChart, Empty, ErrorBox, Loading, PageHead, Stat, useFetch } from '../../components/ui.jsx';
+import { Badge, BarChart, ColumnChart, Empty, ErrorBox, Loading, PageHead, Stat, useFetch } from '../../components/ui.jsx';
 
 export default function Dashboard() {
   const [periode, setPeriode] = useState('');
@@ -29,10 +29,10 @@ export default function Dashboard() {
             <Stat label="Hadir" value={k.hadir} tone="ok" />
             <Stat label="Tidak hadir" value={k.tidak_hadir} tone="bad" />
           </div>
-          <div className="grid two mt">
+          <div className="grid two dashboard-charts mt">
             <div className="card"><div className="card-head"><h2>Pendaftar per periode</h2></div><BarChart data={data.perPeriode} gold /></div>
-            <div className="card"><div className="card-head"><h2>Pendaftar per fakultas</h2></div><BarChart data={data.perFakultas} /></div>
-            <div className="card"><div className="card-head"><h2>Pendaftar per program studi</h2></div><BarChart data={data.perProdi} /></div>
+            <div className="card"><div className="card-head"><h2>Pendaftar per fakultas</h2></div><ColumnChart data={data.perFakultas} /></div>
+            <div className="card"><div className="card-head"><h2>Pendaftar per program studi</h2></div><ColumnChart data={data.perProdi} /></div>
             <div className="card"><div className="card-head"><h2>Berdasarkan status</h2></div><BarChart data={data.perStatus} gold /></div>
           </div>
           <div className="grid two mt">

@@ -3,6 +3,7 @@ import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../AuthContext.jsx';
 import { api, fmtWaktu } from '../api.js';
 import { Confirm } from '../components/ui.jsx';
+import logoKampus from '../../../backend-laravel/public/logo-kampus.png';
 
 const MENU = {
   mahasiswa: [
@@ -56,7 +57,7 @@ export default function AppLayout({ role }) {
     <div className="shell">
       <aside className={`sidebar ${open ? 'open' : ''}`}>
         <div className="brand">
-          <div className="brand-mark"><div className="brand-logo">S</div><div className="brand-name">SIWIS</div></div>
+          <div className="brand-mark"><img className="brand-logo" src={logoKampus} alt="Logo UIN Imam Bonjol Padang" /><div className="brand-name">SIWIS</div></div>
           <div className="brand-sub">Sistem Informasi Administrasi Wisudawan<br />{kampus}</div>
         </div>
         <nav className="nav">

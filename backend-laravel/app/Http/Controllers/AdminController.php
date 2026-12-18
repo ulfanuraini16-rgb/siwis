@@ -46,23 +46,31 @@ class AdminController extends Controller
 
         $fakWhere = $periodeId ? "WHERE p.periode_id = ? AND p.status <> 'Draft'" : "WHERE p.status <> 'Draft'";
         $perFakultas = DB::select("
-            SELECT m.fakultas AS label, COUNT(*) AS jumlah
+            SELECT MAX(COALESCE(NULLIF(TRIM(m.fakultas), ''), 'Belum diisi')) AS label, COUNT(*) AS jumlah
             FROM pendaftaran_wisuda p
             JOIN mahasiswa m ON m.id = p.mahasiswa_id
             {$fakWhere}
-            GROUP BY m.fakultas
-            ORDER BY jumlah DESC
+            GROUP BY LOWER(COALESCE(NULLIF(TRIM(m.fakultas), ''), 'Belum diisi'))
+            ORDER BY jumlah DESC, label ASC
         ", $pp);
 
-        $perProdi = DB::select("
-            SELECT m.program_studi AS label, COUNT(*) AS jumlah
+        $perProdiRows = DB::select("
+            SELECT
+                MAX(COALESCE(NULLIF(TRIM(m.program_studi), ''), 'Belum diisi')) AS program_studi,
+                MAX(COALESCE(NULLIF(TRIM(m.fakultas), ''), 'Belum diisi')) AS fakultas,
+                COUNT(*) AS jumlah
             FROM pendaftaran_wisuda p
             JOIN mahasiswa m ON m.id = p.mahasiswa_id
             {$fakWhere}
-            GROUP BY m.program_studi
-            ORDER BY jumlah DESC
-            LIMIT 8
+            GROUP BY
+                LOWER(COALESCE(NULLIF(TRIM(m.fakultas), ''), 'Belum diisi')),
+                LOWER(COALESCE(NULLIF(TRIM(m.program_studi), ''), 'Belum diisi'))
+            ORDER BY jumlah DESC, fakultas ASC, program_studi ASC
         ", $pp);
+        $perProdi = array_map(fn ($row) => [
+            'label' => "{$row->program_studi} ({$row->fakultas})",
+            'jumlah' => (int) $row->jumlah,
+        ], $perProdiRows);
 
         $perStatus = DB::select("
             SELECT p.status AS label, COUNT(*) AS jumlah

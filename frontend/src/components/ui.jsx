@@ -86,18 +86,62 @@ export function Confirm({ title = 'Konfirmasi', message, confirmText = 'Ya, lanj
   );
 }
 
-export function BarChart({ data, gold }) {
+export function BarChart({ data, gold, scrollable = false }) {
   if (!data || !data.length) return <Empty title="Belum ada data grafik" />;
-  const max = Math.max(...data.map((d) => d.jumlah), 1);
+  const max = Math.max(...data.map((d) => Number(d.jumlah) || 0), 1);
   return (
-    <div className="bars">
+    <div className={`bars ${scrollable ? 'scrollable' : ''}`}>
       {data.map((d) => (
         <div className="bar-row" key={d.label}>
           <span title={d.label}>{d.label}</span>
-          <div className="track"><div className={`fill ${gold ? 'gold' : ''}`} style={{ width: `${(d.jumlah / max) * 100}%` }} /></div>
-          <span className="num">{d.jumlah}</span>
+          <div className="track"><div className={`fill ${gold ? 'gold' : ''}`} style={{ width: `${((Number(d.jumlah) || 0) / max) * 100}%` }} /></div>
+          <span className="num">{Number(d.jumlah) || 0}</span>
         </div>
       ))}
+    </div>
+  );
+}
+
+export function ColumnChart({ data, gold = false }) {
+  if (!data || !data.length) return <Empty title="Belum ada data grafik" />;
+
+  const max = Math.max(...data.map((item) => Number(item.jumlah) || 0), 1);
+  const roughStep = max / 4;
+  const magnitude = 10 ** Math.floor(Math.log10(roughStep));
+  const normalizedStep = roughStep / magnitude;
+  const step = Math.max(1, (normalizedStep <= 1 ? 1 : normalizedStep <= 2 ? 2 : normalizedStep <= 5 ? 5 : 10) * magnitude);
+  const niceMax = (Math.floor(max / step) + 1) * step;
+  const ticks = Array.from({ length: Math.round(niceMax / step) + 1 }, (_, index) => index * step);
+
+  return (
+    <div className="column-chart-scroll">
+      <div className="column-chart" style={{ minWidth: `${Math.max(data.length * 140 + 40, 360)}px` }}>
+        <div className="column-axis" aria-hidden="true">
+          {[...ticks].reverse().map((tick, index) => <span key={`${tick}-${index}`}>{Number.isInteger(tick) ? tick : tick.toFixed(1)}</span>)}
+        </div>
+        <div className="column-plot" role="img" aria-label={`Grafik pendaftar: ${data.map((item) => `${item.label}, ${item.jumlah}`).join('; ')}`}>
+          <div className="column-grid" aria-hidden="true">
+            {ticks.map((tick, index) => (
+              <span key={`${tick}-${index}`} style={{ bottom: `${(tick / niceMax) * 100}%` }} />
+            ))}
+          </div>
+          <div className="column-items">
+            {data.map((item) => {
+              const value = Number(item.jumlah) || 0;
+              const height = (value / niceMax) * 100;
+              return (
+                <div className="column-item" key={item.label}>
+                  <div className="column-bar-area">
+                    <span className="column-value" style={{ bottom: `calc(${height}% + 5px)` }}>{value}</span>
+                    <div className={`column-fill ${gold ? 'gold' : ''}`} style={{ height: `${height}%` }} />
+                  </div>
+                  <span className="column-label" title={item.label}>{item.label}</span>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      </div>
     </div>
   );
 }
