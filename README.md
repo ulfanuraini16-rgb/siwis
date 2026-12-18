@@ -66,6 +66,8 @@ SIWIS/
 
 ### Akun demo
 
+Kredensial berikut untuk backend Node.js lama (`cd backend; npm run seed`):
+
 | Role      | Login                                         | Password       |
 |-----------|-----------------------------------------------|----------------|
 | Admin     | `admin@siwis.test`                            | `admin123`     |
@@ -74,6 +76,14 @@ SIWIS/
 Mahasiswa demo (NIM 2317020138) **belum mendaftar**, sehingga Anda dapat menguji alur dari awal.
 Mahasiswa dummy lain (`<NIM>@siwis.test`, password `mahasiswa123`) sudah berada di berbagai status
 (Menunggu Verifikasi, Revisi, Disetujui, Peserta Wisuda, dst.) agar dashboard, laporan, dan export langsung terisi.
+
+Untuk backend Laravel, akun admin memakai `ADMIN_EMAIL` dan `ADMIN_PASSWORD` dari `backend-laravel/.env`.
+Akun mahasiswa demo dapat dibuat dengan `php artisan db:seed --class=DemoDataSeeder`; login dengan
+`mahasiswa@siwis.test` atau NIM `2317020138`, password `Mahasiswa123!`.
+
+Password baru atau yang diganti melalui Laravel harus memiliki minimal 6 karakter, huruf besar, angka,
+dan simbol. Password awal admin dari seeder minimal 12 karakter dengan kombinasi yang sama.
+Nama mahasiswa disimpan dalam huruf kapital dan ditampilkan konsisten pada akun serta file ekspor.
 
 ## Alur simulasi
 

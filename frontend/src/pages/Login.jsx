@@ -18,6 +18,7 @@ export default function Login({ adminOnly = false }) {
     e.preventDefault();
     setError('');
     if (!email.trim() || !password) return setError(adminOnly ? 'Email dan password wajib diisi.' : 'Email/NIM dan password wajib diisi.');
+    if (Array.from(password).length < 6) return setError('Password minimal 6 karakter.');
     setBusy(true);
     try {
       const u = await login(email.trim(), password, adminOnly ? 'admin' : 'mahasiswa');
@@ -53,7 +54,7 @@ export default function Login({ adminOnly = false }) {
           <p className="login-form-description">{adminOnly ? 'Gunakan email admin dan password untuk melanjutkan.' : 'Gunakan email atau NIM dan password untuk melanjutkan.'}</p>
           {error && <div className="alert bad" role="alert">{error}</div>}
           <Field label={adminOnly ? 'Email' : 'Email atau NIM'}><input type={adminOnly ? 'email' : 'text'} value={email} onChange={(e) => setEmail(e.target.value)} placeholder={adminOnly ? 'Masukkan email admin' : 'Masukkan email atau NIM'} autoComplete="username" /></Field>
-          <Field label="Password"><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Masukkan password" autoComplete="current-password" /></Field>
+          <Field label="Password" hint="Minimal 6 karakter."><input type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Masukkan password" autoComplete="current-password" minLength={6} /></Field>
           <button className="btn login-submit" disabled={busy}>{busy ? <><span className="login-spinner" />Memproses...</> : <>Masuk <span aria-hidden="true">→</span></>}</button>
           <p className="login-help">Pastikan data masuk yang digunakan sudah benar.</p>
         </form>

@@ -16,9 +16,9 @@ class DemoDataSeeder extends Seeder
         $user = User::firstOrCreate(
             ['email' => $email],
             [
-                'nama' => 'Mahasiswa Demo',
+                'nama' => 'MAHASISWA DEMO',
                 'role' => 'mahasiswa',
-                'password' => Hash::make('mahasiswa123'),
+                'password' => Hash::make('Mahasiswa123!'),
             ],
         );
 
@@ -31,7 +31,7 @@ class DemoDataSeeder extends Seeder
             ['nim' => '2317020138'],
             [
                 'user_id' => $user->id,
-                'nama' => 'Mahasiswa Demo',
+                'nama' => 'MAHASISWA DEMO',
                 'email' => $email,
                 'fakultas' => 'Teknik',
                 'program_studi' => 'Teknik Informatika',

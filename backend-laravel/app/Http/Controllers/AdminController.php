@@ -11,7 +11,10 @@ use App\Models\PendaftaranWisuda;
 use App\Models\PeriodeWisuda;
 use App\Models\PesertaWisuda;
 use App\Models\User;
+use App\Services\MahasiswaIdentityValidator;
+use App\Services\PasswordPolicy;
 use App\Services\SiwisHelper;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -847,8 +850,8 @@ class AdminController extends Controller
         if (!in_array($request->input('status_kelulusan'), ['Lulus', 'Belum Lulus'])) {
             return 'Status kelulusan tidak valid.';
         }
-        if ($baru && strlen((string) $request->input('password', '')) < 6) {
-            return 'Password awal minimal 6 karakter.';
+        if ($baru && ($passwordError = PasswordPolicy::error((string) $request->input('password', ''), 6, 'Password awal'))) {
+            return $passwordError;
         }
         return null;
     }
@@ -860,36 +863,47 @@ class AdminController extends Controller
 
         $nim = trim((string) $request->input('nim'));
         $email = trim((string) $request->input('email'));
+        $nama = mb_strtoupper(trim((string) $request->input('nama')), 'UTF-8');
 
-        if (User::where('email', $email)->exists() || Mahasiswa::where('nim', $nim)->exists()) {
-            return response()->json(['message' => 'NIM atau email sudah terdaftar.'], 400);
+        $identityError = MahasiswaIdentityValidator::message($nim, $email);
+        if ($identityError) {
+            return response()->json(['message' => $identityError], 400);
         }
 
-        DB::transaction(function () use ($request, $nim, $email) {
-            $user = User::create([
-                'email' => $email,
-                'password' => Hash::make((string) $request->input('password')),
-                'role' => 'mahasiswa',
-                'nama' => trim((string) $request->input('nama')),
-            ]);
+        try {
+            DB::transaction(function () use ($request, $nim, $email, $nama) {
+                $user = User::create([
+                    'email' => $email,
+                    'password' => Hash::make((string) $request->input('password')),
+                    'role' => 'mahasiswa',
+                    'nama' => $nama,
+                ]);
 
-            Mahasiswa::create([
-                'user_id' => $user->id,
-                'nim' => $nim,
-                'nama' => trim((string) $request->input('nama')),
-                'email' => $email,
-                'no_hp' => trim((string) $request->input('no_hp', '')) ?: null,
-                'fakultas' => trim((string) $request->input('fakultas')),
-                'program_studi' => trim((string) $request->input('program_studi')),
-                'ipk' => (float) $request->input('ipk'),
-                'judul_skripsi' => trim((string) $request->input('judul_skripsi', '')) ?: null,
-                'status_kelulusan' => $request->input('status_kelulusan'),
-                'tahun_masuk' => $request->input('tahun_masuk') ?: null,
-                'tahun_lulus' => $request->input('tahun_lulus') ?: null,
-            ]);
+                Mahasiswa::create([
+                    'user_id' => $user->id,
+                    'nim' => $nim,
+                    'nama' => $nama,
+                    'email' => $email,
+                    'no_hp' => trim((string) $request->input('no_hp', '')) ?: null,
+                    'fakultas' => trim((string) $request->input('fakultas')),
+                    'program_studi' => trim((string) $request->input('program_studi')),
+                    'ipk' => (float) $request->input('ipk'),
+                    'judul_skripsi' => trim((string) $request->input('judul_skripsi', '')) ?: null,
+                    'status_kelulusan' => $request->input('status_kelulusan'),
+                    'tahun_masuk' => $request->input('tahun_masuk') ?: null,
+                    'tahun_lulus' => $request->input('tahun_lulus') ?: null,
+                ]);
 
-            SiwisHelper::logActivity($request->user()->id, "Admin menambah data mahasiswa {$nim}");
-        });
+                SiwisHelper::logActivity($request->user()->id, "Admin menambah data mahasiswa {$nim}");
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            $identityError = MahasiswaIdentityValidator::message($nim, $email);
+            if ($identityError) {
+                return response()->json(['message' => $identityError], 400);
+            }
+
+            throw $e;
+        }
 
         return response()->json(['message' => 'Data mahasiswa ditambahkan.'], 201);
     }
@@ -906,42 +920,50 @@ class AdminController extends Controller
 
         $nim = trim((string) $request->input('nim'));
         $email = trim((string) $request->input('email'));
+        $nama = mb_strtoupper(trim((string) $request->input('nama')), 'UTF-8');
 
-        $dupMhs = Mahasiswa::where('nim', $nim)->where('id', '<>', $id)->exists();
-        $dupUser = User::where('email', $email)->where('id', '<>', $mhs->user_id)->exists();
-        if ($dupMhs || $dupUser) {
-            return response()->json(['message' => 'NIM atau email sudah dipakai mahasiswa lain.'], 400);
+        $identityError = MahasiswaIdentityValidator::message($nim, $email, $mhs->id, $mhs->user_id);
+        if ($identityError) {
+            return response()->json(['message' => $identityError], 400);
         }
 
         $password = (string) $request->input('password', '');
-        if ($password !== '' && strlen($password) < 6) {
-            return response()->json(['message' => 'Password minimal 6 karakter.'], 400);
+        if ($password !== '' && ($passwordError = PasswordPolicy::error($password))) {
+            return response()->json(['message' => $passwordError], 400);
         }
 
-        DB::transaction(function () use ($request, $mhs, $nim, $email, $password) {
-            $nama = trim((string) $request->input('nama'));
-            $mhs->update([
-                'nim' => $nim,
-                'nama' => $nama,
-                'email' => $email,
-                'no_hp' => trim((string) $request->input('no_hp', '')) ?: null,
-                'fakultas' => trim((string) $request->input('fakultas')),
-                'program_studi' => trim((string) $request->input('program_studi')),
-                'ipk' => (float) $request->input('ipk'),
-                'judul_skripsi' => trim((string) $request->input('judul_skripsi', '')) ?: null,
-                'status_kelulusan' => $request->input('status_kelulusan'),
-                'tahun_masuk' => $request->input('tahun_masuk') ?: null,
-                'tahun_lulus' => $request->input('tahun_lulus') ?: null,
-            ]);
+        try {
+            DB::transaction(function () use ($request, $mhs, $nim, $email, $password, $nama) {
+                $mhs->update([
+                    'nim' => $nim,
+                    'nama' => $nama,
+                    'email' => $email,
+                    'no_hp' => trim((string) $request->input('no_hp', '')) ?: null,
+                    'fakultas' => trim((string) $request->input('fakultas')),
+                    'program_studi' => trim((string) $request->input('program_studi')),
+                    'ipk' => (float) $request->input('ipk'),
+                    'judul_skripsi' => trim((string) $request->input('judul_skripsi', '')) ?: null,
+                    'status_kelulusan' => $request->input('status_kelulusan'),
+                    'tahun_masuk' => $request->input('tahun_masuk') ?: null,
+                    'tahun_lulus' => $request->input('tahun_lulus') ?: null,
+                ]);
 
-            $userData = ['nama' => $nama, 'email' => $email];
-            if ($password !== '') {
-                $userData['password'] = Hash::make($password);
+                $userData = ['nama' => $nama, 'email' => $email];
+                if ($password !== '') {
+                    $userData['password'] = Hash::make($password);
+                }
+                User::where('id', $mhs->user_id)->update($userData);
+
+                SiwisHelper::logActivity($request->user()->id, "Admin memperbarui data mahasiswa {$nim}");
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            $identityError = MahasiswaIdentityValidator::message($nim, $email, $mhs->id, $mhs->user_id);
+            if ($identityError) {
+                return response()->json(['message' => $identityError], 400);
             }
-            User::where('id', $mhs->user_id)->update($userData);
 
-            SiwisHelper::logActivity($request->user()->id, "Admin memperbarui data mahasiswa {$nim}");
-        });
+            throw $e;
+        }
 
         return response()->json(['message' => 'Data mahasiswa diperbarui.']);
     }
