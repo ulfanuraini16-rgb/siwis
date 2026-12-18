@@ -39,7 +39,7 @@ class StudentProfileAcademicDataTest extends TestCase
         $this->assertDatabaseHas('mahasiswa', [
             'user_id' => $user->id,
             'nim' => '1234567891',
-            'nama' => 'Nama Baru',
+            'nama' => 'NAMA BARU',
             'email' => 'updated@example.test',
             'fakultas' => 'Sains dan Teknologi',
             'program_studi' => 'S1 - Sistem Informasi',
@@ -49,7 +49,7 @@ class StudentProfileAcademicDataTest extends TestCase
         ]);
         $this->assertDatabaseHas('users', [
             'id' => $user->id,
-            'nama' => 'Nama Baru',
+            'nama' => 'NAMA BARU',
             'email' => 'updated@example.test',
         ]);
     }

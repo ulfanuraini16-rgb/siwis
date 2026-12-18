@@ -11,7 +11,9 @@ use App\Models\Pembayaran;
 use App\Models\PendaftaranWisuda;
 use App\Models\PeriodeWisuda;
 use App\Models\ProgramStudi;
+use App\Services\MahasiswaIdentityValidator;
 use App\Services\SiwisHelper;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Barryvdh\DomPDF\Facade\Pdf;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -93,7 +95,7 @@ class StudentController extends Controller
         $fakultas = trim((string) $request->input('fakultas', ''));
         $programStudi = trim((string) $request->input('program_studi', ''));
         $nim = trim((string) $request->input('nim', ''));
-        $nama = trim((string) $request->input('nama', ''));
+        $nama = mb_strtoupper(trim((string) $request->input('nama', '')), 'UTF-8');
         $ipk = $request->input('ipk');
         $tahunMasuk = $request->input('tahun_masuk') ?: null;
         $tahunLulus = $request->input('tahun_lulus') ?: null;
@@ -136,11 +138,9 @@ class StudentController extends Controller
             return response()->json(['message' => 'Tahun lulus tidak boleh sebelum tahun masuk.'], 400);
         }
 
-        if (Mahasiswa::where('nim', $nim)->where('id', '<>', $mhs->id)->exists()) {
-            return response()->json(['message' => 'NIM sudah digunakan mahasiswa lain.'], 400);
-        }
-        if ($request->user()->email !== $email && \App\Models\User::where('email', $email)->where('id', '<>', $request->user()->id)->exists()) {
-            return response()->json(['message' => 'Email sudah digunakan akun lain.'], 400);
+        $identityError = MahasiswaIdentityValidator::message($nim, $email, $mhs->id, $request->user()->id);
+        if ($identityError) {
+            return response()->json(['message' => $identityError], 400);
         }
 
         $akademikTidakBerubah = $fakultas === $mhs->fakultas && $programStudi === $mhs->program_studi;
@@ -159,21 +159,30 @@ class StudentController extends Controller
             }
         }
 
-        DB::transaction(function () use ($mhs, $request, $nim, $nama, $email, $noHp, $judulSkripsi, $fakultas, $programStudi, $ipk, $tahunMasuk, $tahunLulus) {
-            $mhs->nim = $nim;
-            $mhs->nama = $nama;
-            $mhs->email = $email;
-            $mhs->no_hp = $noHp;
-            $mhs->judul_skripsi = $judulSkripsi;
-            $mhs->fakultas = $fakultas;
-            $mhs->program_studi = $programStudi;
-            $mhs->ipk = (float) $ipk;
-            $mhs->tahun_masuk = $tahunMasuk;
-            $mhs->tahun_lulus = $tahunLulus;
-            $mhs->save();
+        try {
+            DB::transaction(function () use ($mhs, $request, $nim, $nama, $email, $noHp, $judulSkripsi, $fakultas, $programStudi, $ipk, $tahunMasuk, $tahunLulus) {
+                $mhs->nim = $nim;
+                $mhs->nama = $nama;
+                $mhs->email = $email;
+                $mhs->no_hp = $noHp;
+                $mhs->judul_skripsi = $judulSkripsi;
+                $mhs->fakultas = $fakultas;
+                $mhs->program_studi = $programStudi;
+                $mhs->ipk = (float) $ipk;
+                $mhs->tahun_masuk = $tahunMasuk;
+                $mhs->tahun_lulus = $tahunLulus;
+                $mhs->save();
 
-            $request->user()->update(['email' => $email, 'nama' => $nama]);
-        });
+                $request->user()->update(['email' => $email, 'nama' => $nama]);
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            $identityError = MahasiswaIdentityValidator::message($nim, $email, $mhs->id, $request->user()->id);
+            if ($identityError) {
+                return response()->json(['message' => $identityError], 400);
+            }
+
+            throw $e;
+        }
 
         SiwisHelper::logActivity($request->user()->id, "{$nama} memperbarui data diri");
 
@@ -201,6 +210,13 @@ class StudentController extends Controller
         $mhs = $this->getMahasiswa($request);
         $periodeId = (int) $request->input('periode_id');
 
+        $duplicate = PendaftaranWisuda::where('mahasiswa_id', $mhs->id)
+            ->where('periode_id', $periodeId)
+            ->exists();
+        if ($duplicate) {
+            return response()->json(['message' => 'Anda sudah melakukan pendaftaran wisuda.'], 400);
+        }
+
         $periode = PeriodeWisuda::where('id', $periodeId)->where('status', 'Dibuka')->first();
         if (!$periode) {
             return response()->json(['message' => 'Periode wisuda tidak ditemukan atau sudah ditutup.'], 400);
@@ -226,27 +242,34 @@ class StudentController extends Controller
 
         $aktif = PendaftaranWisuda::where('mahasiswa_id', $mhs->id)->where('status', '<>', 'Ditolak')->exists();
         if ($aktif) {
-            return response()->json(['message' => 'Anda sudah memiliki pendaftaran wisuda yang masih aktif.'], 400);
+            return response()->json(['message' => 'Anda sudah melakukan pendaftaran wisuda.'], 400);
         }
 
-        $duplicate = PendaftaranWisuda::where('mahasiswa_id', $mhs->id)->where('periode_id', $periodeId)->exists();
-        if ($duplicate) {
-            return response()->json(['message' => 'Anda pernah mendaftar pada periode ini.'], 400);
+        try {
+            $pendaftaran = DB::transaction(function () use ($mhs, $periode, $periodeId, $request) {
+                $pendaftaran = PendaftaranWisuda::create([
+                    'mahasiswa_id' => $mhs->id,
+                    'periode_id' => $periodeId,
+                    'status' => 'Draft',
+                ]);
+
+                Pembayaran::create([
+                    'pendaftaran_id' => $pendaftaran->id,
+                    'nominal' => $periode->biaya,
+                    'status' => 'Belum Bayar',
+                ]);
+
+                SiwisHelper::logActivity($request->user()->id, "{$mhs->nama} membuat draft pendaftaran wisuda {$periode->nama_periode}");
+
+                return $pendaftaran;
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            if (PendaftaranWisuda::where('mahasiswa_id', $mhs->id)->where('periode_id', $periodeId)->exists()) {
+                return response()->json(['message' => 'Anda sudah melakukan pendaftaran wisuda.'], 400);
+            }
+
+            throw $e;
         }
-
-        $pendaftaran = PendaftaranWisuda::create([
-            'mahasiswa_id' => $mhs->id,
-            'periode_id' => $periodeId,
-            'status' => 'Draft',
-        ]);
-
-        Pembayaran::create([
-            'pendaftaran_id' => $pendaftaran->id,
-            'nominal' => $periode->biaya,
-            'status' => 'Belum Bayar',
-        ]);
-
-        SiwisHelper::logActivity($request->user()->id, "{$mhs->nama} membuat draft pendaftaran wisuda {$periode->nama_periode}");
 
         return response()->json([
             'message' => 'Draft pendaftaran dibuat. Lanjutkan dengan mengupload berkas.',

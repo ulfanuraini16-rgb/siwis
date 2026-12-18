@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api } from '../../api.js';
 import { useToast } from '../../Toast.jsx';
 import { AkunCard } from '../Pengaturan.jsx';
+import { PASSWORD_POLICY_HINT, passwordPolicyError } from '../../passwordPolicy.js';
 import { Badge, Confirm, Empty, ErrorBox, Field, Loading, Modal, PageHead, useFetch } from '../../components/ui.jsx';
 
 function JenisBerkas() {
@@ -54,7 +55,7 @@ function JenisBerkas() {
   );
 }
 
-const MHS_KOSONG = { nim: '', nama: '', email: '', no_hp: '', fakultas: '', program_studi: '', ipk: '', judul_skripsi: '', status_kelulusan: 'Lulus', tahun_masuk: '', tahun_lulus: '', password: 'mahasiswa123' };
+const MHS_KOSONG = { nim: '', nama: '', email: '', no_hp: '', fakultas: '', program_studi: '', ipk: '', judul_skripsi: '', status_kelulusan: 'Lulus', tahun_masuk: '', tahun_lulus: '', password: '' };
 
 function DataMahasiswa() {
   const toast = useToast();
@@ -65,6 +66,11 @@ function DataMahasiswa() {
   const [hapus, setHapus] = useState(null);
   const [busy, setBusy] = useState(false);
   const simpan = async () => {
+    if (!form.id || form.password) {
+      const passwordError = passwordPolicyError(form.password, 6, form.id ? 'Password' : 'Password awal');
+      if (passwordError) return toast.error(passwordError);
+    }
+
     setBusy(true);
     try { const r = form.id ? await api.put(`/admin/mahasiswa/${form.id}`, form) : await api.post('/admin/mahasiswa', form); toast.success(r.message); setForm(null); reload(); }
     catch (e) { toast.error(e.message); } finally { setBusy(false); }
@@ -120,7 +126,12 @@ function DataMahasiswa() {
             <Field label="IPK"><input type="number" step="0.01" min="0" max="4" {...f('ipk')} /></Field>
             <Field label="Status kelulusan"><select {...f('status_kelulusan')}><option>Lulus</option><option>Belum Lulus</option></select></Field>
             <Field label="Tahun masuk"><input type="number" {...f('tahun_masuk')} /></Field><Field label="Tahun lulus"><input type="number" {...f('tahun_lulus')} /></Field>
-            <Field label={form.id ? 'Password baru (kosongkan jika tidak diubah)' : 'Password awal'}><input type="text" {...f('password')} /></Field>
+            <Field
+              label={form.id ? 'Password baru (kosongkan jika tidak diubah)' : 'Password awal'}
+              hint={form.id && !form.password ? 'Kosongkan jika tidak diubah. Jika diisi: ' + PASSWORD_POLICY_HINT : PASSWORD_POLICY_HINT}
+            >
+              <input type="password" autoComplete="new-password" {...f('password')} />
+            </Field>
           </div>
           <Field label="Judul skripsi / tugas akhir"><textarea {...f('judul_skripsi')} /></Field>
         </Modal>

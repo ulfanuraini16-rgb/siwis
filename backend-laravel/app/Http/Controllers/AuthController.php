@@ -2,8 +2,12 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\Mahasiswa;
 use App\Models\User;
+use App\Services\MahasiswaIdentityValidator;
+use App\Services\PasswordPolicy;
 use App\Services\SiwisHelper;
+use Illuminate\Database\UniqueConstraintViolationException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -18,6 +22,9 @@ class AuthController extends Controller
 
         if (!$identitas || !$password) {
             return response()->json(['message' => 'Email/NIM dan password wajib diisi.'], 400);
+        }
+        if (mb_strlen($password) < 6) {
+            return response()->json(['message' => 'Password minimal 6 karakter.'], 400);
         }
 
         $user = User::query()
@@ -44,6 +51,9 @@ class AuthController extends Controller
 
         if (!$email || !$password) {
             return response()->json(['message' => 'Email dan password wajib diisi.'], 400);
+        }
+        if (mb_strlen($password) < 6) {
+            return response()->json(['message' => 'Password minimal 6 karakter.'], 400);
         }
 
         $user = User::where('email', $email)
@@ -94,8 +104,9 @@ class AuthController extends Controller
         $passwordLama = (string) $request->input('password_lama', '');
         $passwordBaru = (string) $request->input('password_baru', '');
 
-        if (!$passwordBaru || strlen($passwordBaru) < 6) {
-            return response()->json(['message' => 'Password baru minimal 6 karakter.'], 400);
+        $passwordError = PasswordPolicy::error($passwordBaru, 6, 'Password baru');
+        if ($passwordError) {
+            return response()->json(['message' => $passwordError], 400);
         }
 
         if (!Hash::check($passwordLama, $user->password)) {
@@ -120,14 +131,35 @@ class AuthController extends Controller
             return response()->json(['message' => 'Nama dan email yang valid wajib diisi.'], 400);
         }
 
-        $duplicate = User::where('email', $email)->where('id', '<>', $user->id)->exists();
-        if ($duplicate) {
-            return response()->json(['message' => 'Email sudah digunakan akun lain.'], 400);
+        $mahasiswa = $user->role === 'mahasiswa'
+            ? Mahasiswa::where('user_id', $user->id)->first()
+            : null;
+        if ($user->role === 'mahasiswa') {
+            $nama = mb_strtoupper($nama, 'UTF-8');
+        }
+        $identityError = MahasiswaIdentityValidator::emailMessage($email, $mahasiswa?->id, $user->id);
+        if ($identityError) {
+            return response()->json(['message' => $identityError], 400);
         }
 
-        $user->nama = $nama;
-        $user->email = $email;
-        $user->save();
+        try {
+            DB::transaction(function () use ($user, $mahasiswa, $nama, $email) {
+                $user->nama = $nama;
+                $user->email = $email;
+                $user->save();
+
+                if ($mahasiswa) {
+                    $mahasiswa->update(['nama' => $nama, 'email' => $email]);
+                }
+            });
+        } catch (UniqueConstraintViolationException $e) {
+            $identityError = MahasiswaIdentityValidator::emailMessage($email, $mahasiswa?->id, $user->id);
+            if ($identityError) {
+                return response()->json(['message' => $identityError], 400);
+            }
+
+            throw $e;
+        }
 
         return response()->json(['message' => 'Profil berhasil diperbarui.']);
     }

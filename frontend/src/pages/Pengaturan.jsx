@@ -3,6 +3,7 @@ import { api } from '../api.js';
 import { useAuth } from '../AuthContext.jsx';
 import { useToast } from '../Toast.jsx';
 import { Field, PageHead } from '../components/ui.jsx';
+import { PASSWORD_POLICY_HINT, passwordPolicyError } from '../passwordPolicy.js';
 
 // Kartu ganti password (+ ubah nama/email untuk akun admin)
 export function AkunCard() {
@@ -14,7 +15,8 @@ export function AkunCard() {
 
   const gantiPw = async (e) => {
     e.preventDefault();
-    if (pw.password_baru.length < 6) return toast.error('Password baru minimal 6 karakter.');
+    const passwordError = passwordPolicyError(pw.password_baru, 6, 'Password baru');
+    if (passwordError) return toast.error(passwordError);
     if (pw.password_baru !== pw.ulangi) return toast.error('Konfirmasi password tidak sama.');
     setBusy(true);
     try { const r = await api.put('/auth/password', pw); toast.success(r.message); setPw({ password_lama: '', password_baru: '', ulangi: '' }); }
@@ -39,7 +41,7 @@ export function AkunCard() {
       <form className="card" onSubmit={gantiPw}>
         <div className="card-head"><h2>Ganti password</h2></div>
         <Field label="Password lama"><input type="password" value={pw.password_lama} onChange={(e) => setPw({ ...pw, password_lama: e.target.value })} autoComplete="current-password" /></Field>
-        <Field label="Password baru" hint="Minimal 6 karakter."><input type="password" value={pw.password_baru} onChange={(e) => setPw({ ...pw, password_baru: e.target.value })} autoComplete="new-password" /></Field>
+        <Field label="Password baru" hint={PASSWORD_POLICY_HINT}><input type="password" value={pw.password_baru} onChange={(e) => setPw({ ...pw, password_baru: e.target.value })} autoComplete="new-password" /></Field>
         <Field label="Ulangi password baru"><input type="password" value={pw.ulangi} onChange={(e) => setPw({ ...pw, ulangi: e.target.value })} autoComplete="new-password" /></Field>
         <button className="btn" disabled={busy}>{busy ? 'Menyimpan...' : 'Ubah password'}</button>
       </form>

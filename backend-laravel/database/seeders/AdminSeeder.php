@@ -3,6 +3,7 @@
 namespace Database\Seeders;
 
 use App\Models\User;
+use App\Services\PasswordPolicy;
 use Illuminate\Database\Seeder;
 use Illuminate\Support\Facades\Hash;
 use RuntimeException;
@@ -18,8 +19,9 @@ class AdminSeeder extends Seeder
             throw new RuntimeException('ADMIN_EMAIL harus diatur sebagai alamat email valid di backend-laravel/.env.');
         }
 
-        if (strlen($password) < 12) {
-            throw new RuntimeException('ADMIN_PASSWORD harus diatur di backend-laravel/.env dan minimal 12 karakter.');
+        $passwordError = PasswordPolicy::error($password, 12, 'ADMIN_PASSWORD');
+        if ($passwordError) {
+            throw new RuntimeException("{$passwordError} Atur password yang memenuhi syarat di backend-laravel/.env.");
         }
 
         $existing = User::where('email', $email)->first();
